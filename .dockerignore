@@ -1,0 +1,60 @@
+# Version control
+.git
+.gitignore
+
+# Node / Frontend build artifacts
+node_modules
+**/node_modules
+frontend/dist
+frontend/test-results
+frontend/playwright-report
+
+# Python environments & bytecode
+.venv
+venv
+env
+ENV
+__pycache__
+**/__pycache__
+*.py[cod]
+*.pyo
+*.pyd
+.pytest_cache
+**/.pytest_cache
+.coverage
+.coverage.*
+htmlcov
+
+# Local databases, runtime state & caches
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.data
+**/.data
+.cache
+**/.cache
+runtime
+
+# Environment files & local secrets
+.env
+.env.*
+!.env.example
+
+# IDE / OS / misc artifacts
+.vscode
+.idea
+*.code-workspace
+.DS_Store
+Thumbs.db
+desktop.ini
+*.log
+*.tmp
+*.temp
+*.bak
+*.bak.*
+test-results
+playwright-report
+.playwright
+backend_final_audit.zip

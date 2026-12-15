@@ -42,3 +42,12 @@
 - **Phase B:** Fix `MarketDatasetLoader` cache-bypass, optimize `regime`/`scoring` caching & `GET /executions` payload bloat (check `schema.d.ts` + frontend first), throttle idle `runner_loop`/`matcher_loop`, wire `/health`, serve `frontend/dist` from FastAPI, add 1-click "Try Demo Account" UX, iframe-safe auth/CORS.
 - **Phase C:** Frontend build + local `pytest` + end-to-end backtest/UI verification.
 - **Phase D:** Multi-stage `Dockerfile`, `docker-compose.yml`, `.env.example`, Hugging Face Spaces `README.md` manifest.
+
+## 5. Deployment & Packaging Files (Root & Backend)
+- **`Dockerfile`:** Two-stage build (`node:22-slim` frontend build to `/app/frontend/dist`, `python:3.13-slim` runtime as UID `1000` `user` with writable `/app/runtime` for SQLite WAL, caches, and ML artifacts).
+- **`docker-entrypoint.sh`:** Normalizes runtime dirs, sets fallback `SECRET_KEY` if unset, idempotently runs `init_db()` + `scripts.seed_demo` when `users` table is empty, and launches `uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-7860} --workers 1`.
+- **`.dockerignore`:** Excludes `.git`, `node_modules`, `.venv`, `__pycache__`, local `*.db`/`*.sqlite*`, `.data`, `.cache`, `frontend/dist`, and `.env` from Docker build context.
+- **`docker-compose.yml`:** One-command local container reproduction on port `7860` with persistent `srable_runtime` volume mounted at `/app/runtime`.
+- **`backend/requirements.txt`:** Clean production Python dependencies installed by `Dockerfile` (without dev/test or Postgres-only packages).
+- **`.env.example`:** Showcase environment template (`DATABASE_URL`, `SQLITE_PATH`, `MARKET_DATA_DIR`, `SANDBOX_BACKEND=process`, `SECRET_KEY`).
+- **`README.md`:** Hugging Face Spaces Docker SDK YAML frontmatter (`sdk: docker`, `app_port: 7860`) and local/container run guide.
