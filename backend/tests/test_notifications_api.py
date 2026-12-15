@@ -6,7 +6,7 @@ Brokers: connect / disconnect, secrets never returned, 409 duplicate, one user
 cannot see another's account. Profile: login records last_login_at, only the
 editable fields are accepted."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -284,7 +284,7 @@ def test_broker_connect_and_disconnect(world):
     assert connected.status_code == 200, connected.text
     assert connected.json()["connection_status"] == "CONNECTED"
     no_secrets(connected.json())
-    stored = world["db"].scalar(select(BrokerAccount).where(BrokerAccount.id == account["id"]))
+    stored = world["db"].scalar(select(BrokerAccount).where(BrokerAccount.id == UUID(account["id"])))
     assert stored.access_token == "tok-1" and stored.refresh_token == "ref-1"
 
     assert client.post(f"{path}/connect", json={"access_token": ""}).status_code == 422
@@ -292,7 +292,7 @@ def test_broker_connect_and_disconnect(world):
     disconnected = client.post(f"{path}/disconnect")
     assert disconnected.json()["connection_status"] == "DISCONNECTED"
     world["db"].expire_all()
-    stored = world["db"].scalar(select(BrokerAccount).where(BrokerAccount.id == account["id"]))
+    stored = world["db"].scalar(select(BrokerAccount).where(BrokerAccount.id == UUID(account["id"])))
     assert stored.access_token is None and stored.refresh_token is None
 
     listed = client.get("/brokers/accounts").json()

@@ -2,16 +2,19 @@ from datetime import datetime, timezone
 from unittest.mock import MagicMock
 from uuid import uuid4
 
+from app.data.parquet_store import ParquetMarketDataStore
 from app.enums import Timeframe
 from app.models import MarketData
 from app.repositories.market_data import MarketDataRepository
 
 
-def test_create():
+def test_create(tmp_path):
     db = MagicMock()
-    repository = MarketDataRepository(db)
-
     instrument_id = uuid4()
+    db.get.return_value = MagicMock(symbol="TESTREPO")
+    store = ParquetMarketDataStore(tmp_path)
+    repository = MarketDataRepository(db, store=store)
+
     timestamp = datetime.now(timezone.utc)
 
     market_data = repository.create(
@@ -24,10 +27,6 @@ def test_create():
         close=105.00,
         volume=1000,
     )
-
-    db.add.assert_called_once()
-    db.commit.assert_called_once()
-    db.refresh.assert_called_once_with(market_data)
 
     assert market_data.instrument_id == instrument_id
     assert market_data.timestamp == timestamp

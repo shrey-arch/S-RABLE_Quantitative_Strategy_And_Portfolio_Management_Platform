@@ -6,7 +6,7 @@ never happen in tests."""
 
 from datetime import datetime, timedelta, timezone
 from decimal import Decimal
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pytest
 from fastapi.testclient import TestClient
@@ -134,7 +134,7 @@ def test_new_account_has_ten_lakh_and_states_the_price_source(world):
     assert data["market"]["is_open"] is True and data["simulation_only"] is True
     # The same account on every call; one opening ledger entry.
     assert account()["id"] == data["id"]
-    entries = world["db"].scalars(select(PaperCashEntry).where(PaperCashEntry.account_id == data["id"])).all()
+    entries = world["db"].scalars(select(PaperCashEntry).where(PaperCashEntry.account_id == UUID(data["id"]))).all()
     assert [e.kind for e in entries] == ["OPENING"]
 
 

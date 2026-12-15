@@ -2,7 +2,7 @@
 out-of-sample accuracy. Features are causal, labels look ahead, the splits are
 purged, the same seed gives the same model, and every figure equals scikit-learn's."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import numpy as np
 import pandas as pd
@@ -341,7 +341,7 @@ def test_a_supervised_model_is_trained_from_the_api(world):
     assert dataset["unlabelled_rows"] == 20 and dataset["vix_bars"] == DAYS
     assert card["training_start"] == splits["train"]["start"]
     assert len(card["labels"]["regimes"]) == 12
-    record = world["db"].get(RegimeModelRecord, model["id"])
+    record = world["db"].get(RegimeModelRecord, UUID(model["id"]))
     world["db"].refresh(record)
     assert record.evaluation == evaluation and record.label_definition == definition
     # The same seed gives the same evaluation.
@@ -365,7 +365,7 @@ def test_current_and_history_are_per_dimension(world):
     assert sum(p["probability"] for p in current["probabilities"]) == pytest.approx(1.0)
     assert pd.Timestamp(current["as_of"]) == world["data"].index[-1]
 
-    record = world["db"].get(RegimeModelRecord, model["id"])
+    record = world["db"].get(RegimeModelRecord, UUID(model["id"]))
     _, classified = regime.classify_stored(world["db"], record)
     last = classified.iloc[-1]
     assert current["confidence"] == pytest.approx(float(last["confidence"]))
@@ -419,5 +419,5 @@ def test_a_gaussian_mixture_still_trains_and_loads(world):
     assert model["card"]["n_components"] in (2, 3, 4)
     current = client.get("/regime/current").json()
     assert current["dimensions"] is None and "not a forecast" in current["statement"]
-    record = world["db"].get(RegimeModelRecord, model["id"])
+    record = world["db"].get(RegimeModelRecord, UUID(model["id"]))
     assert record.model_kind == "GMM" and record.evaluation is None

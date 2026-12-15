@@ -1,7 +1,7 @@
 """Phase 12: train the regime model from the API, then read the current regime and
 its history. Every label and number must come from the stored model."""
 
-from uuid import uuid4
+from uuid import UUID, uuid4
 
 import pandas as pd
 import pytest
@@ -135,7 +135,7 @@ def test_current_regime_is_the_model_classification_of_the_last_bar(world):
     assert current["instrument"]["symbol"] == "REGIME"
     assert current["as_of"] == world["prices"].index[-1].isoformat()
 
-    record = world["db"].get(RegimeModelRecord, model["id"])
+    record = world["db"].get(RegimeModelRecord, UUID(model["id"]))
     classified = regime.classify(record, world["prices"])
     last = classified.iloc[-1]
     labels = {label["regime_id"]: label for label in model["card"]["labels"]["regimes"]}

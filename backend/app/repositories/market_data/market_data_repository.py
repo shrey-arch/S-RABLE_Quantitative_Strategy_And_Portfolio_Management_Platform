@@ -16,7 +16,9 @@ class MarketDataRepository:
 
     def _symbol_for(self, instrument_id: UUID) -> str | None:
         instrument = self.db.get(Instrument, instrument_id)
-        return instrument.symbol if instrument is not None else None
+        if instrument is not None and isinstance(instrument.symbol, str) and instrument.symbol:
+            return instrument.symbol
+        return None
 
     def data_version(
         self,

@@ -15,6 +15,7 @@ import logging
 from datetime import datetime
 from uuid import UUID
 
+from app.config import settings
 from app.db import SessionLocal
 from app.enums import ExecutionStatus, Timeframe
 from app.data.loaders import MarketDatasetLoader

@@ -59,6 +59,14 @@ def instrument():
     try:
         yield created
     finally:
+        from app.data.parquet_store import get_market_data_store
+
+        store = get_market_data_store()
+        path = store.path_for(created.symbol)
+        if path.exists():
+            path.unlink()
+        with store._lock:
+            store._cache.pop(path, None)
         db.execute(delete(MarketData).where(MarketData.instrument_id == created.id))
         db.execute(delete(Instrument).where(Instrument.id == created.id))
         db.commit()

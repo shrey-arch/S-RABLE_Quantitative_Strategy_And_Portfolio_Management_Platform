@@ -28,6 +28,7 @@ from typing import Any
 from uuid import UUID
 
 import pandas as pd
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.data.loaders import MarketDatasetLoader
