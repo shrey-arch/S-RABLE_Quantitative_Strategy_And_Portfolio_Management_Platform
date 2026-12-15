@@ -2,13 +2,13 @@ from datetime import datetime
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.db import get_db
 from app.enums import ExecutionStatus, ExecutionType, Timeframe
-from app.models import MarketData, Strategy, User
+from app.models import Strategy, User
+from app.repositories.market_data import MarketDataRepository
 from app.schemas.executions.response import ExecutionErrorInfo, ExecutionResponse
 from app.schemas.executions.results import ExecutionResultsResponse
 from app.services.backtesting import results_analytics
@@ -128,20 +128,19 @@ def _closes(db: Session, instrument_ids: list[str], timeframe: str, first: str, 
     keyed by the same ISO timestamps the equity curve uses."""
     start = datetime.fromisoformat(first)
     end = datetime.fromisoformat(last)
+    repo = MarketDataRepository(db)
     closes: dict[str, dict[str, float]] = {}
     for instrument_id in instrument_ids:
-        rows = db.execute(
-            select(MarketData.timestamp, MarketData.close).where(
-                MarketData.instrument_id == UUID(instrument_id),
-                MarketData.timeframe == Timeframe(timeframe),
-                MarketData.timestamp >= start,
-                MarketData.timestamp <= end,
-            )
-        ).all()
+        rows = repo.list(
+            instrument_id=UUID(instrument_id),
+            start_timestamp=start,
+            end_timestamp=end,
+            timeframe=Timeframe(timeframe),
+        )
         by_time: dict[str, float] = {}
-        for timestamp, close in rows:
-            by_time[timestamp.isoformat()] = float(close)
-            by_time[timestamp.astimezone(start.tzinfo).isoformat()] = float(close)
+        for row in rows:
+            by_time[row.timestamp.isoformat()] = float(row.close)
+            by_time[row.timestamp.astimezone(start.tzinfo).isoformat()] = float(row.close)
         closes[instrument_id] = by_time
     return closes
 

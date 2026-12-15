@@ -102,7 +102,8 @@ class ExecutionRepository:
         """Re-read the row and hold it until the next commit, so two status
         changes (e.g. the worker completing and the user cancelling) cannot both
         win."""
-        self.db.refresh(execution, with_for_update=True)
+        use_for_update = self.db.bind is not None and self.db.bind.dialect.name != "sqlite"
+        self.db.refresh(execution, with_for_update=use_for_update)
         return execution
 
     def get_by_id(

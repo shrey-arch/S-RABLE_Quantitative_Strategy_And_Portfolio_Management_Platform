@@ -1,11 +1,11 @@
 from datetime import datetime
 
-from sqlalchemy import Boolean, DateTime, Enum, String
+from sqlalchemy import Boolean, Enum, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import AccountStatus
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, UTCDateTime
 
 
 class User(BaseModelMixin, Base):
@@ -57,7 +57,7 @@ class User(BaseModelMixin, Base):
     )
 
     last_login_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 

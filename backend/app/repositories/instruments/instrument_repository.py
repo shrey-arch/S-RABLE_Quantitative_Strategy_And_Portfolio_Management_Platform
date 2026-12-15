@@ -3,7 +3,7 @@ from uuid import UUID
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.models import Instrument, MarketData, Order, Position
+from app.models import Instrument, Order, Position
 
 
 class InstrumentRepository:
@@ -126,7 +126,11 @@ class InstrumentRepository:
         instrument_id: UUID,
     ) -> bool:
         """True if market data, orders or positions reference the instrument."""
+        from app.repositories.market_data import MarketDataRepository
+
+        if MarketDataRepository(self.db).count_for_instrument(instrument_id=instrument_id) > 0:
+            return True
         return any(
             self.db.scalar(select(exists().where(model.instrument_id == instrument_id)))
-            for model in (MarketData, Order, Position)
+            for model in (Order, Position)
         )

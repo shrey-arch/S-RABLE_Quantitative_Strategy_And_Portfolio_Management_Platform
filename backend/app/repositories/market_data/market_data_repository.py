@@ -1,16 +1,22 @@
 from datetime import datetime
+from types import SimpleNamespace
 from uuid import UUID
 
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
-from app.models import MarketData
+from app.data.parquet_store import ParquetMarketDataStore, get_market_data_store
+from app.models import Instrument, MarketData
 
 
 class MarketDataRepository:
-    def __init__(self, db: Session):
+    def __init__(self, db: Session, store: ParquetMarketDataStore | None = None):
         self.db = db
+        self.store = store or get_market_data_store()
+
+    def _symbol_for(self, instrument_id: UUID) -> str | None:
+        instrument = self.db.get(Instrument, instrument_id)
+        return instrument.symbol if instrument is not None else None
 
     def create(
         self,
@@ -23,23 +29,30 @@ class MarketDataRepository:
         low,
         close,
         volume: int,
-    ) -> MarketData:
-        market_data = MarketData(
+    ):
+        symbol = self._symbol_for(instrument_id)
+        if symbol is None:
+            raise ValueError("Instrument not found.")
+
+        record = SimpleNamespace(
             instrument_id=instrument_id,
             timestamp=timestamp,
             timeframe=timeframe,
-            open=open,
-            high=high,
-            low=low,
-            close=close,
-            volume=volume,
+            open=float(open),
+            high=float(high),
+            low=float(low),
+            close=float(close),
+            volume=int(volume),
         )
-
-        self.db.add(market_data)
-        self.db.commit()
-        self.db.refresh(market_data)
-
-        return market_data
+        self.store.upsert_records(symbol=symbol, records=[record])
+        bars = self.store.list_bars(
+            instrument_id=instrument_id,
+            symbol=symbol,
+            start_timestamp=timestamp,
+            end_timestamp=timestamp,
+            timeframe=timeframe,
+        )
+        return bars[-1] if bars else record
 
     def list(
         self,
@@ -48,7 +61,19 @@ class MarketDataRepository:
         start_timestamp: datetime | None = None,
         end_timestamp: datetime | None = None,
         timeframe=None,
-    ) -> list[MarketData]:
+    ) -> list:
+        symbol = self._symbol_for(instrument_id)
+        if symbol is not None:
+            bars = self.store.list_bars(
+                instrument_id=instrument_id,
+                symbol=symbol,
+                start_timestamp=start_timestamp,
+                end_timestamp=end_timestamp,
+                timeframe=timeframe,
+            )
+            if bars:
+                return bars
+
         statement = select(MarketData).where(
             MarketData.instrument_id == instrument_id
         )
@@ -85,41 +110,72 @@ class MarketDataRepository:
 
     def insert_ignoring_existing(self, records) -> int:
         """
-        Inserts validated records; rows that already exist for the same instrument,
-        timestamp and timeframe are left unchanged. Returns how many were inserted.
+        Inserts validated records into the instrument's Parquet file; rows that
+        already exist for the same timestamp and timeframe are left unchanged.
+        Returns how many were inserted.
         """
         if not records:
             return 0
 
-        statement = (
-            insert(MarketData)
-            .values(
-                [
-                    {
-                        "instrument_id": record.instrument_id,
-                        "timestamp": record.timestamp,
-                        "timeframe": record.timeframe,
-                        "open": record.open,
-                        "high": record.high,
-                        "low": record.low,
-                        "close": record.close,
-                        "volume": record.volume,
-                    }
-                    for record in records
-                ]
-            )
-            .on_conflict_do_nothing(
-                constraint="uq_market_data_instrument_timestamp_timeframe"
-            )
-            .returning(MarketData.id)
-        )
+        by_instrument: dict[UUID, list] = {}
+        for record in records:
+            by_instrument.setdefault(record.instrument_id, []).append(record)
 
-        inserted = len(self.db.execute(statement).all())
-        self.db.commit()
-        return inserted
+        total_inserted = 0
+        for instrument_id, group in by_instrument.items():
+            symbol = self._symbol_for(instrument_id)
+            if symbol is None:
+                continue
+            total_inserted += self.store.upsert_records(symbol=symbol, records=group)
+
+        return total_inserted
 
     def count_for_instrument(self, *, instrument_id: UUID) -> int:
+        return self.count_in_range(instrument_id=instrument_id)
+
+    def count_in_range(
+        self,
+        *,
+        instrument_id: UUID,
+        start_timestamp: datetime | None = None,
+        end_timestamp: datetime | None = None,
+        timeframe=None,
+    ) -> int:
+        symbol = self._symbol_for(instrument_id)
+        if symbol is not None:
+            count = self.store.count_bars(
+                symbol=symbol,
+                start_timestamp=start_timestamp,
+                end_timestamp=end_timestamp,
+                timeframe=timeframe,
+            )
+            if count > 0:
+                return count
+
         statement = select(func.count()).select_from(MarketData).where(
             MarketData.instrument_id == instrument_id
         )
+        if timeframe is not None:
+            statement = statement.where(MarketData.timeframe == timeframe)
+        if start_timestamp is not None:
+            statement = statement.where(MarketData.timestamp >= start_timestamp)
+        if end_timestamp is not None:
+            statement = statement.where(MarketData.timestamp <= end_timestamp)
         return int(self.db.scalar(statement) or 0)
+
+    def latest_bar(self, *, instrument_id: UUID, timeframe=None):
+        symbol = self._symbol_for(instrument_id)
+        if symbol is not None:
+            bar = self.store.latest_bar(
+                instrument_id=instrument_id,
+                symbol=symbol,
+                timeframe=timeframe,
+            )
+            if bar is not None:
+                return bar
+
+        statement = select(MarketData).where(MarketData.instrument_id == instrument_id)
+        if timeframe is not None:
+            statement = statement.where(MarketData.timeframe == timeframe)
+        statement = statement.order_by(MarketData.timestamp.desc()).limit(1)
+        return self.db.scalar(statement)

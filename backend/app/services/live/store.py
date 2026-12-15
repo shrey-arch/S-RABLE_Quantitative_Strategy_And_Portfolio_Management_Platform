@@ -5,12 +5,12 @@ IST, whatever the database connection's session timezone."""
 
 from __future__ import annotations
 
+from collections import defaultdict
 from datetime import date, datetime, timedelta
 from uuid import UUID
 
 import pandas as pd
 from sqlalchemy import func, select
-from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from app.live import bars as B
@@ -45,15 +45,40 @@ def save_bars(db: Session, instrument_id: UUID, rows: list[dict], source: str) -
         )
     if not values:
         return 0
-    statement = (
-        insert(LiveBar)
-        .values(values)
-        .on_conflict_do_nothing(index_elements=["instrument_id", "timestamp"])
-        .returning(LiveBar.id)
+    if db.bind is not None and db.bind.dialect.name == "postgresql":
+        from sqlalchemy.dialects.postgresql import insert
+
+        statement = (
+            insert(LiveBar)
+            .values(values)
+            .on_conflict_do_nothing(index_elements=["instrument_id", "timestamp"])
+            .returning(LiveBar.id)
+        )
+        inserted = len(db.execute(statement).all())
+        db.commit()
+        return inserted
+
+    seen: set[datetime] = set()
+    unique_values: list[dict] = []
+    for item in values:
+        ts = item["timestamp"]
+        if ts not in seen:
+            seen.add(ts)
+            unique_values.append(item)
+    existing = set(
+        db.scalars(
+            select(LiveBar.timestamp).where(
+                LiveBar.instrument_id == instrument_id,
+                LiveBar.timestamp.in_(list(seen)),
+            )
+        ).all()
     )
-    inserted = len(db.execute(statement).all())
+    new_rows = [LiveBar(**item) for item in unique_values if item["timestamp"] not in existing]
+    if not new_rows:
+        return 0
+    db.add_all(new_rows)
     db.commit()
-    return inserted
+    return len(new_rows)
 
 
 def last_bar_time(db: Session, instrument_id: UUID) -> datetime | None:
@@ -83,20 +108,20 @@ def warmup_start(day: date, days: int = 5) -> datetime:
 
 def replay_days(db: Session, instrument_id: UUID) -> list[dict]:
     """Days with stored 1-minute bars, newest first, and whether each can be replayed."""
-    local_day = func.date(func.timezone("Asia/Kolkata", LiveBar.timestamp))
-    rows = db.execute(
-        select(local_day, func.count(), func.min(LiveBar.timestamp), func.max(LiveBar.timestamp))
-        .where(LiveBar.instrument_id == instrument_id)
-        .group_by(local_day)
-        .order_by(local_day.desc())
+    stamps = db.scalars(
+        select(LiveBar.timestamp).where(LiveBar.instrument_id == instrument_id)
     ).all()
+    by_day: dict[date, list[datetime]] = defaultdict(list)
+    for ts in stamps:
+        local = ts.astimezone(IST)
+        by_day[local.date()].append(local)
     return [
         {
-            "day": d.isoformat(),
-            "bars": int(n),
-            "first": first.astimezone(IST).isoformat(),
-            "last": last.astimezone(IST).isoformat(),
-            "replayable": int(n) >= REPLAY_MIN_BARS,
+            "day": day.isoformat(),
+            "bars": len(items),
+            "first": min(items).isoformat(),
+            "last": max(items).isoformat(),
+            "replayable": len(items) >= REPLAY_MIN_BARS,
         }
-        for d, n, first, last in rows
+        for day, items in sorted(by_day.items(), key=lambda entry: entry[0], reverse=True)
     ]

@@ -1,13 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import Boolean, DateTime, Enum, ForeignKey, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Boolean, Enum, ForeignKey, String, Text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import NotificationPriority, NotificationType
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, JSONType, UTCDateTime
 
 
 class Notification(BaseModelMixin, Base):
@@ -55,12 +54,12 @@ class Notification(BaseModelMixin, Base):
     )
 
     read_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 
     notification_data: Mapped[dict | None] = mapped_column(
-        JSONB,
+        JSONType,
         nullable=True,
     )
 

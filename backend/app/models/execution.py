@@ -1,13 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Numeric, String
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import Enum, ForeignKey, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import ExecutionStatus, ExecutionType
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, JSONType, UTCDateTime
 
 
 class Execution(BaseModelMixin, Base):
@@ -53,12 +52,12 @@ class Execution(BaseModelMixin, Base):
     )
 
     execution_config: Mapped[dict | None] = mapped_column(
-        JSONB,
+        JSONType,
         nullable=True,
     )
 
     execution_metrics: Mapped[dict | None] = mapped_column(
-        JSONB,
+        JSONType,
         nullable=True,
     )
 
@@ -66,7 +65,7 @@ class Execution(BaseModelMixin, Base):
     # costs), so it can be shown and re-run. execution_config stays the
     # strategy's parameters only.
     run_settings: Mapped[dict | None] = mapped_column(
-        JSONB,
+        JSONType,
         nullable=True,
     )
 
@@ -76,12 +75,12 @@ class Execution(BaseModelMixin, Base):
     )
 
     started_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 
     completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 

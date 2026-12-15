@@ -28,7 +28,6 @@ from typing import Any
 from uuid import UUID
 
 import pandas as pd
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.data.loaders import MarketDatasetLoader
@@ -36,7 +35,6 @@ from app.enums import NotificationPriority, NotificationType, Timeframe
 from app.models import (
     Execution,
     Instrument,
-    MarketData,
     Notification,
     PaperAccount,
     PaperDeployment,
@@ -47,6 +45,7 @@ from app.models import (
     PaperOrder,
     User,
 )
+from app.repositories.market_data import MarketDataRepository
 from app.services.backtesting.backtest_service import BacktestService
 from app.services.paper import clock
 from app.services.paper import service as paper
@@ -94,15 +93,14 @@ bar_importer = _import_bars
 def _has_bar(db: Session, instrument_id: UUID, day: date) -> bool:
     start = clock.session_open(day) - timedelta(hours=10)
     end = clock.session_close(day) + timedelta(hours=8)
-    return bool(
-        db.scalar(
-            select(func.count(MarketData.id)).where(
-                MarketData.instrument_id == instrument_id,
-                MarketData.timeframe == Timeframe.ONE_DAY,
-                MarketData.timestamp >= start,
-                MarketData.timestamp < end,
-            )
+    return (
+        MarketDataRepository(db).count_in_range(
+            instrument_id=instrument_id,
+            timeframe=Timeframe.ONE_DAY,
+            start_timestamp=start,
+            end_timestamp=end,
         )
+        > 0
     )
 
 
@@ -122,18 +120,13 @@ def close_on(db: Session, instrument_id: UUID, day: date) -> float | None:
     """The stored close of the day (None when there is no bar)."""
     start = clock.session_open(day) - timedelta(hours=10)
     end = clock.session_close(day) + timedelta(hours=8)
-    value = db.scalar(
-        select(MarketData.close)
-        .where(
-            MarketData.instrument_id == instrument_id,
-            MarketData.timeframe == Timeframe.ONE_DAY,
-            MarketData.timestamp >= start,
-            MarketData.timestamp < end,
-        )
-        .order_by(MarketData.timestamp.desc())
-        .limit(1)
+    rows = MarketDataRepository(db).list(
+        instrument_id=instrument_id,
+        timeframe=Timeframe.ONE_DAY,
+        start_timestamp=start,
+        end_timestamp=end,
     )
-    return float(value) if value is not None else None
+    return float(rows[-1].close) if rows else None
 
 
 def _history(db: Session, dep: PaperDeployment, day: date) -> tuple[pd.DataFrame, dict[str, UUID]]:

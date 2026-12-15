@@ -13,7 +13,6 @@ from datetime import datetime, time
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, status
-from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from app.api.backtesting import routes as backtest_routes
@@ -21,7 +20,8 @@ from app.config import settings
 from app.core.dependencies import get_current_user
 from app.db import get_db
 from app.enums import ExecutionStatus, ExecutionType, Timeframe
-from app.models import Execution, Instrument, MarketData, User
+from app.models import Execution, Instrument, User
+from app.repositories.market_data import MarketDataRepository
 from app.schemas.portfolio_backtest import (
     CreatePortfolioBacktestRequest,
     PortfolioBacktestDetail,
@@ -134,18 +134,11 @@ def create_portfolio_backtest(
         raise _unprocessable("The benchmark instrument does not exist.")
     first = datetime.combine(request.start_date, time.min, tzinfo=IST)
     last = datetime.combine(request.end_date, time.max, tzinfo=IST)
-    bars = int(
-        db.scalar(
-            select(func.count())
-            .select_from(MarketData)
-            .where(
-                MarketData.instrument_id == benchmark.id,
-                MarketData.timeframe == Timeframe.ONE_DAY,
-                MarketData.timestamp >= first,
-                MarketData.timestamp <= last,
-            )
-        )
-        or 0
+    bars = MarketDataRepository(db).count_in_range(
+        instrument_id=benchmark.id,
+        timeframe=Timeframe.ONE_DAY,
+        start_timestamp=first,
+        end_timestamp=last,
     )
     if bars < MIN_BENCHMARK_BARS:
         raise _unprocessable(

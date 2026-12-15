@@ -13,14 +13,15 @@ from uuid import UUID
 
 import pandas as pd
 from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.core.dependencies import get_current_user
 from app.db import get_db
 from app.enums import Timeframe
 from app.ml import supervised as sup
-from app.models import Instrument, MarketData, RegimeModelRecord, User
+from app.models import Instrument, RegimeModelRecord, User
+from app.repositories.market_data import MarketDataRepository
 from app.schemas.regime import (
     SUPERVISED_STATEMENT,
     STATEMENT,
@@ -190,15 +191,12 @@ def train_model(
     first, last = regime.day_bounds(request.start_date, request.end_date)
 
     def stored_bars(instrument_id: UUID) -> int:
-        query = select(func.count()).select_from(MarketData).where(
-            MarketData.instrument_id == instrument_id,
-            MarketData.timeframe == Timeframe.ONE_DAY,
+        return MarketDataRepository(db).count_in_range(
+            instrument_id=instrument_id,
+            timeframe=Timeframe.ONE_DAY,
+            start_timestamp=first,
+            end_timestamp=last,
         )
-        if first is not None:
-            query = query.where(MarketData.timestamp >= first)
-        if last is not None:
-            query = query.where(MarketData.timestamp <= last)
-        return int(db.scalar(query) or 0)
 
     bars = stored_bars(instrument.id)
     supervised = request.model_kind != "GMM"

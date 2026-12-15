@@ -45,3 +45,4 @@ scipy==1.18.1
 threadpoolctl==3.7.0
 numpy==2.5.3
 pandas==3.0.6
+pyarrow>=19.0.0

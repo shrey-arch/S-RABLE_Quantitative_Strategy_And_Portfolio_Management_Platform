@@ -9,7 +9,7 @@ import logging
 from uuid import UUID
 
 from fastapi import APIRouter, Depends, HTTPException, Query, status
-from sqlalchemy import func, select
+from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.api.backtesting import routes as backtest_routes
@@ -19,7 +19,8 @@ from app.core.dependencies import get_current_user
 from app.db import get_db
 from app.enums import ExecutionStatus, ExecutionType
 from app.exceptions.backtesting_errors import build_backtest_error_payload
-from app.models import MarketData, Strategy, User
+from app.models import Strategy, User
+from app.repositories.market_data import MarketDataRepository
 from app.schemas.executions.response import ExecutionResponse
 from app.schemas.validation.create import CreateValidationRequest
 from app.schemas.validation.report import ValidationReport, ValidationSummary
@@ -44,15 +45,12 @@ def _unprocessable(message: str) -> HTTPException:
 
 
 def _bar_count(db: Session, request: CreateValidationRequest) -> int:
-    query = select(func.count()).select_from(MarketData).where(
-        MarketData.instrument_id == request.instrument_id,
-        MarketData.timeframe == request.timeframe,
+    return MarketDataRepository(db).count_in_range(
+        instrument_id=request.instrument_id,
+        timeframe=request.timeframe,
+        start_timestamp=request.start_timestamp,
+        end_timestamp=request.end_timestamp,
     )
-    if request.start_timestamp is not None:
-        query = query.where(MarketData.timestamp >= request.start_timestamp)
-    if request.end_timestamp is not None:
-        query = query.where(MarketData.timestamp <= request.end_timestamp)
-    return int(db.scalar(query) or 0)
 
 
 def _check_settings(db: Session, request: CreateValidationRequest, resolved) -> None:

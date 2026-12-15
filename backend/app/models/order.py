@@ -1,12 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, ForeignKey, Integer, Numeric, String
+from sqlalchemy import Enum, ForeignKey, Integer, Numeric, String
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import OrderSide, OrderStatus, OrderType
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, UTCDateTime
 
 
 class Order(BaseModelMixin, Base):
@@ -68,7 +68,7 @@ class Order(BaseModelMixin, Base):
     )
 
     order_timestamp: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 

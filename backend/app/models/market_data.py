@@ -1,12 +1,12 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import DateTime, Enum, Float, ForeignKey, Integer
+from sqlalchemy import Enum, Float, ForeignKey, Integer
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import Timeframe
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, UTCDateTime
 
 
 class MarketData(BaseModelMixin, Base):
@@ -22,7 +22,7 @@ class MarketData(BaseModelMixin, Base):
     )
 
     timestamp: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=False,
     )
 

@@ -4,7 +4,6 @@ from uuid import UUID
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 from sqlalchemy import (
     Boolean,
-    DateTime,
     Enum,
     ForeignKey,
     String,
@@ -13,7 +12,7 @@ from sqlalchemy import (
 
 from app.db import Base
 from app.enums import BrokerName, ConnectionStatus
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, UTCDateTime
 
 
 class BrokerAccount(BaseModelMixin, Base):
@@ -85,7 +84,7 @@ class BrokerAccount(BaseModelMixin, Base):
     )
 
     last_synced_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True),
+        UTCDateTime(),
         nullable=True,
     )
 

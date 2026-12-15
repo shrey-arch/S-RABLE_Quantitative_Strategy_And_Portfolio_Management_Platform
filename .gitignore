@@ -74,6 +74,16 @@ dist/
 *.swp
 *.swo
 # =========================
+# Local SQLite / runtime data
+# =========================
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+.data/
+
+# =========================
 # Generated backtest data
 # =========================
 .cache/

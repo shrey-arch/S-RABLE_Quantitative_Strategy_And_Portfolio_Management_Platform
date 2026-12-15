@@ -7,20 +7,22 @@ BASE_DIR = Path(__file__).resolve().parents[3]
 
 
 class Settings(BaseSettings):
-    app_name: str
-    app_env: str
-    debug: bool
+    app_name: str = "S-RABLE"
+    app_env: str = "development"
+    debug: bool = False
 
-    host: str
-    port: int
+    host: str = "0.0.0.0"
+    port: int = 7860
 
-    database_url: str
+    database_url: str = f"sqlite:///{(BASE_DIR / '.data' / 'srable.db').as_posix()}"
 
-    secret_key: str
-    algorithm: str
-    access_token_expire_minutes: int
+    secret_key: str = "srable-showcase-dev-secret-change-in-production"
+    algorithm: str = "HS256"
+    access_token_expire_minutes: int = 1440
 
     market_data_provider: str = "yahoo_finance"
+    market_data_dir: Path = BASE_DIR / "backend" / "data" / "market_data"
+    model_artifacts_dir: Path = BASE_DIR / ".data" / "artifacts"
 
     backtest_timeout_seconds: int = Field(default=300, gt=0)
     # A validation run (Phase 11) runs many backtests (walk-forward windows, the

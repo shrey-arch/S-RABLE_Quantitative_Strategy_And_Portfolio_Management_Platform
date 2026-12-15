@@ -1,12 +1,11 @@
 from uuid import UUID
 
 from sqlalchemy import Boolean, Enum, ForeignKey, Integer, String, Text
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.db import Base
 from app.enums import StrategyType
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, JSONType
 
 
 class Strategy(BaseModelMixin, Base):
@@ -37,7 +36,7 @@ class Strategy(BaseModelMixin, Base):
     )
 
     strategy_config: Mapped[dict] = mapped_column(
-        JSONB,
+        JSONType,
         nullable=False,
     )
 

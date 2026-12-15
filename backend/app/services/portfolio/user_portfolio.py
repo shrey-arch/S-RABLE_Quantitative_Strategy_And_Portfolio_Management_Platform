@@ -25,7 +25,8 @@ from sqlalchemy.orm import Session
 
 from app.enums import Timeframe
 from app.ml.factor_definitions import REGIME_RULES, regime_compatibility
-from app.models import Instrument, MarketData
+from app.models import Instrument
+from app.repositories.market_data import MarketDataRepository
 from app.services.portfolio.allocation_service import PortfolioAllocationService
 from app.services.portfolio.orchestrator import (
     PortfolioRebalancePlan,
@@ -173,6 +174,7 @@ def build_user_target(
 
 def latest_prices(db: Session, assets: Sequence[str]) -> list[dict]:
     """Each asset's latest stored daily close, found by trading symbol."""
+    repo = MarketDataRepository(db)
     out = []
     for asset in dict.fromkeys(assets):
         instrument = db.scalar(select(Instrument).where(Instrument.trading_symbol == asset))
@@ -182,15 +184,7 @@ def latest_prices(db: Session, assets: Sequence[str]) -> list[dict]:
             item["reason"] = "No instrument has this trading symbol."
             continue
         item["instrument_id"] = instrument.id
-        bar = db.scalar(
-            select(MarketData)
-            .where(
-                MarketData.instrument_id == instrument.id,
-                MarketData.timeframe == Timeframe.ONE_DAY,
-            )
-            .order_by(MarketData.timestamp.desc())
-            .limit(1)
-        )
+        bar = repo.latest_bar(instrument_id=instrument.id, timeframe=Timeframe.ONE_DAY)
         if bar is None:
             item["reason"] = "No stored daily bars for this instrument."
             continue

@@ -31,10 +31,12 @@ from app.config import settings
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    from app.db import init_db
     from app.services.backtesting.startup import fail_stranded_backtests
     from app.services.regime.service import fail_stranded_training
 
     try:
+        init_db()
         fail_stranded_backtests()
         fail_stranded_training()
     except Exception:  # the API must still start if the database is not ready

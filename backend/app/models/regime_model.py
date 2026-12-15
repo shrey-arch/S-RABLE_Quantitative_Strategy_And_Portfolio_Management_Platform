@@ -1,12 +1,11 @@
 from datetime import datetime
 from uuid import UUID
 
-from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Integer, LargeBinary, String
-from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy import CheckConstraint, ForeignKey, Integer, LargeBinary, String
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
-from app.models.base import BaseModelMixin
+from app.models.base import BaseModelMixin, JSONType, UTCDateTime
 
 
 class RegimeModelRecord(BaseModelMixin, Base):
@@ -51,10 +50,10 @@ class RegimeModelRecord(BaseModelMixin, Base):
     )
 
     # Supervised models: what each dimension's classes mean (horizon, thresholds).
-    label_definition: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    label_definition: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
 
     # Supervised models: the test-split evaluation (accuracy, baselines, ...).
-    evaluation: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    evaluation: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
 
     # The reference instrument the model was trained on and describes.
     instrument_id: Mapped[UUID | None] = mapped_column(
@@ -68,19 +67,19 @@ class RegimeModelRecord(BaseModelMixin, Base):
     )
 
     # What was asked for (dates, feature windows, candidate cluster counts, seed).
-    settings: Mapped[dict] = mapped_column(JSONB, nullable=False)
+    settings: Mapped[dict] = mapped_column(JSONType, nullable=False)
 
     # Filled in when training finishes: model card, dataset, regime labels.
-    model_metadata: Mapped[dict | None] = mapped_column(JSONB, nullable=True)
+    model_metadata: Mapped[dict | None] = mapped_column(JSONType, nullable=True)
 
     artifact: Mapped[bytes | None] = mapped_column(LargeBinary, nullable=True)
 
     error_message: Mapped[str | None] = mapped_column(String, nullable=True)
 
     started_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )
 
     completed_at: Mapped[datetime | None] = mapped_column(
-        DateTime(timezone=True), nullable=True
+        UTCDateTime(), nullable=True
     )

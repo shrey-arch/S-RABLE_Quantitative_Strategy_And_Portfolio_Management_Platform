@@ -13,21 +13,18 @@ from sqlalchemy import (
     Boolean,
     CheckConstraint,
     Date,
-    DateTime,
     Float,
     ForeignKey,
-    Identity,
     Integer,
     Numeric,
     String,
     UniqueConstraint,
     func,
 )
-from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.db import Base
-from app.models.base import BaseModelMixin
+from app.models.base import BIGINT_PK, BaseModelMixin, JSONType, UTCDateTime
 
 MONEY = Numeric(18, 2)
 PRICE = Numeric(18, 4)
@@ -45,11 +42,11 @@ class LiveBar(Base):
         UniqueConstraint("instrument_id", "timestamp", name="uq_live_bars_instrument_time"),
     )
 
-    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
     instrument_id: Mapped[UUID] = mapped_column(
         ForeignKey("instruments.id", ondelete="CASCADE"), nullable=False, index=True
     )
-    timestamp: Mapped[datetime] = mapped_column(DateTime(timezone=True), nullable=False)
+    timestamp: Mapped[datetime] = mapped_column(UTCDateTime(), nullable=False)
     open: Mapped[float] = mapped_column(PRICE, nullable=False)
     high: Mapped[float] = mapped_column(PRICE, nullable=False)
     low: Mapped[float] = mapped_column(PRICE, nullable=False)
@@ -57,7 +54,7 @@ class LiveBar(Base):
     volume: Mapped[int] = mapped_column(BigInteger, nullable=False, default=0)
     source: Mapped[str] = mapped_column(String(20), nullable=False)
     received_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+        UTCDateTime(), nullable=False, server_default=func.now()
     )
 
 
@@ -90,8 +87,8 @@ class LiveSession(BaseModelMixin, Base):
     name: Mapped[str] = mapped_column(String(200), nullable=False)
     strategy_key: Mapped[str] = mapped_column(String(60), nullable=False)
     strategy_version: Mapped[int | None] = mapped_column(Integer)
-    parameters: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    rules: Mapped[dict | None] = mapped_column(JSONB)
+    parameters: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    rules: Mapped[dict | None] = mapped_column(JSONType)
     instrument_id: Mapped[UUID] = mapped_column(
         ForeignKey("instruments.id", ondelete="RESTRICT"), nullable=False
     )
@@ -100,7 +97,7 @@ class LiveSession(BaseModelMixin, Base):
     session_date: Mapped[date] = mapped_column(Date, nullable=False)
     speed: Mapped[int] = mapped_column(Integer, nullable=False, default=1)
     delay_minutes: Mapped[int] = mapped_column(Integer, nullable=False, default=15)
-    started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    started_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     capital: Mapped[float] = mapped_column(MONEY, nullable=False)
     quantity: Mapped[int] = mapped_column(Integer, nullable=False)
     slippage_bps: Mapped[float] = mapped_column(Float, nullable=False, default=5.0)
@@ -116,15 +113,15 @@ class LiveSession(BaseModelMixin, Base):
     charges: Mapped[float] = mapped_column(MONEY, nullable=False, default=0)
     order_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
     # Progress: the last closed bar handed to the strategy, and the data clock.
-    last_bar_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_bar_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
     last_price: Mapped[float | None] = mapped_column(PRICE)
-    last_price_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
-    stale_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    last_price_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
+    stale_since: Mapped[datetime | None] = mapped_column(UTCDateTime())
     squared_off: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
     stop_requested: Mapped[str | None] = mapped_column(String(20))
-    state: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
-    summary: Mapped[dict | None] = mapped_column(JSONB)
-    completed_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    state: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    summary: Mapped[dict | None] = mapped_column(JSONType)
+    completed_at: Mapped[datetime | None] = mapped_column(UTCDateTime())
 
 
 class LiveSessionEvent(Base):
@@ -133,14 +130,14 @@ class LiveSessionEvent(Base):
 
     __tablename__ = "live_session_events"
 
-    id: Mapped[int] = mapped_column(BigInteger, Identity(), primary_key=True)
+    id: Mapped[int] = mapped_column(BIGINT_PK, primary_key=True, autoincrement=True)
     session_id: Mapped[UUID] = mapped_column(
         ForeignKey("live_sessions.id", ondelete="CASCADE"), nullable=False, index=True
     )
     kind: Mapped[str] = mapped_column(String(10), nullable=False)
-    market_time: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    market_time: Mapped[datetime | None] = mapped_column(UTCDateTime())
     message: Mapped[str] = mapped_column(String(500), nullable=False)
-    data: Mapped[dict] = mapped_column(JSONB, nullable=False, default=dict)
+    data: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
     created_at: Mapped[datetime] = mapped_column(
-        DateTime(timezone=True), nullable=False, server_default=func.now()
+        UTCDateTime(), nullable=False, server_default=func.now()
     )
