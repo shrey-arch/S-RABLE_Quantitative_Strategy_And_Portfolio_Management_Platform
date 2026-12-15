@@ -14,8 +14,14 @@ if [ -z "${SECRET_KEY:-}" ]; then
   export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
 fi
 
-# Idempotently initialize SQLite schema and seed showcase data only when the database is empty
-python - <<'PY'
+# Populate /app/runtime from the build-time pre-seeded template so uvicorn binds $PORT quickly
+if [ ! -f /app/runtime/srable.db ]; then
+  if [ -f /app/seed_runtime/srable.db ]; then
+    echo "INFO Copying pre-seeded showcase runtime into /app/runtime..."
+    cp -a /app/seed_runtime/. /app/runtime/
+  else
+    echo "INFO Pre-seeded runtime missing; initializing and seeding showcase database..."
+    python - <<'PY'
 import logging
 from sqlalchemy import select
 from app.db import SessionLocal, init_db
@@ -34,6 +40,8 @@ if not has_user:
 else:
     logging.info("Database already populated; skipping seed_demo.")
 PY
+  fi
+fi
 
 # Single worker is required for SQLite WAL + in-process paper matcher / live runner loops
 exec uvicorn app.main:app --host 0.0.0.0 --port "${PORT:-7860}" --workers 1

@@ -96,6 +96,17 @@ def choose_backend(preferred: str = "auto") -> str:
     return "process"
 
 
+_SANDBOX_THREAD_ENV_DEFAULTS: dict[str, str] = {
+    "OPENBLAS_NUM_THREADS": "1",
+    "OMP_NUM_THREADS": "1",
+    "MKL_NUM_THREADS": "1",
+    "NUMEXPR_NUM_THREADS": "1",
+    "VECLIB_MAXIMUM_THREADS": "1",
+    "ARROW_IO_THREADS": "1",
+    "MALLOC_CONF": "background_thread:false",
+}
+
+
 def _scrubbed_env() -> dict:
     """A tiny environment with nothing of the app's (no secrets)."""
     env = {
@@ -103,46 +114,104 @@ def _scrubbed_env() -> dict:
         "PYTHONHASHSEED": "0",
         "PYTHONDONTWRITEBYTECODE": "1",
         "PYTHONNOUSERSITE": "1",
-        "OPENBLAS_NUM_THREADS": "1",
-        "OMP_NUM_THREADS": "1",
-        "MKL_NUM_THREADS": "1",
-        "NUMEXPR_NUM_THREADS": "1",
         "LC_ALL": "C.UTF-8",
         "LANG": "C.UTF-8",
         "TZ": "UTC",
     }
+    for key, default in _SANDBOX_THREAD_ENV_DEFAULTS.items():
+        env[key] = os.environ.get(key, default)
     if os.environ.get("SRABLE_SANDBOX_TEST_UNGUARDED") == "1":
         env["SRABLE_SANDBOX_TEST_UNGUARDED"] = "1"
     return env
 
 
-def _set_rlimits(limits: SandboxLimits):
+def _env_int(
+    name: str,
+    default: int | None,
+    environ: dict[str, str] | os._Environ[str] | None = None,
+) -> int | None:
+    raw = (environ if environ is not None else os.environ).get(name)
+    if raw is None or not raw.strip():
+        return default
+    try:
+        return int(raw.strip())
+    except ValueError:
+        return default
+
+
+def _rlimit_settings(
+    limits: SandboxLimits,
+    environ: dict[str, str] | os._Environ[str] | None = None,
+) -> dict[str, tuple[int, int]]:
+    """Compute Linux pre-exec resource limits for the process sandbox.
+
+    numpy/pandas/pyarrow reserve large virtual address spaces (RLIMIT_AS) even
+    with small physical RSS, and RLIMIT_NPROC is shared across all UID 1000
+    processes in a container. Keep generous virtual headroom pre-exec (while
+    child.py tightens RLIMIT_AS after imports and the parent watches VmRSS)
+    and omit RLIMIT_NPROC unless SANDBOX_RLIMIT_NPROC is explicitly configured.
+    """
+    cpu = int(limits.cpu_seconds) + 2
+    nofile = _env_int("SANDBOX_RLIMIT_NOFILE", 64, environ)
+    as_mb = _env_int(
+        "SANDBOX_RLIMIT_AS_MB",
+        max(int(limits.memory_mb) + 1792, 2048),
+        environ,
+    )
+    data_mb = _env_int(
+        "SANDBOX_RLIMIT_DATA_MB",
+        max(int(limits.memory_mb) + 512, 768),
+        environ,
+    )
+    nproc = _env_int("SANDBOX_RLIMIT_NPROC", None, environ)
+
+    caps: dict[str, tuple[int, int]] = {
+        "RLIMIT_FSIZE": (0, 0),
+        "RLIMIT_CORE": (0, 0),
+        "RLIMIT_CPU": (cpu, cpu + 2),
+    }
+    if nofile is not None and nofile > 0:
+        caps["RLIMIT_NOFILE"] = (nofile, nofile)
+    if data_mb is not None and data_mb > 0:
+        data_bytes = data_mb * 1024 * 1024
+        caps["RLIMIT_DATA"] = (data_bytes, data_bytes)
+    if as_mb is not None and as_mb > 0:
+        as_bytes = as_mb * 1024 * 1024
+        caps["RLIMIT_AS"] = (as_bytes, as_bytes)
+    if nproc is not None and nproc >= 0:
+        caps["RLIMIT_NPROC"] = (nproc, nproc)
+    return caps
+
+
+def _set_rlimits(limits: SandboxLimits, caps: dict[str, tuple[int, int]] | None = None):
     """Run in the child just before exec (process backend, Linux only)."""
     try:
         import resource
     except ImportError:
         return
 
-    def cap(name, soft, hard):
+    resolved = caps if caps is not None else _rlimit_settings(limits)
+
+    def cap(name: str, soft: int, hard: int):
         kind = getattr(resource, name, None)
         if kind is not None:
             try:
+                current = resource.getrlimit(kind)
+                if current[1] != resource.RLIM_INFINITY:
+                    hard = min(hard, current[1])
+                    soft = min(soft, hard)
                 resource.setrlimit(kind, (soft, hard))
             except (ValueError, OSError):
                 pass
 
-    cap("RLIMIT_FSIZE", 0, 0)
-    cap("RLIMIT_CORE", 0, 0)
-    cap("RLIMIT_NOFILE", 64, 64)
-    try:
-        if os.getuid() != 0:
-            cap("RLIMIT_NPROC", 0, 0)
-    except AttributeError:
-        pass
-    cpu = int(limits.cpu_seconds) + 2
-    cap("RLIMIT_CPU", cpu, cpu + 2)
-    mb = int(limits.memory_mb) + 128  # headroom over the child's own RLIMIT_AS
-    cap("RLIMIT_AS", mb * 1024 * 1024, mb * 1024 * 1024)
+    for name, (soft, hard) in resolved.items():
+        if name == "RLIMIT_NPROC":
+            try:
+                if os.getuid() == 0:
+                    continue
+            except AttributeError:
+                pass
+        cap(name, soft, hard)
     try:
         os.setsid()
     except OSError:
@@ -497,7 +566,8 @@ class _Pipe:
     def _start_process(self) -> None:
         kwargs: dict[str, Any] = {}
         if os.name == "posix":
-            kwargs["preexec_fn"] = lambda: _set_rlimits(self.limits)
+            rlimits = _rlimit_settings(self.limits)
+            kwargs["preexec_fn"] = lambda: _set_rlimits(self.limits, rlimits)
         else:
             # No console window for the child, and its own group so it can be killed.
             kwargs["creationflags"] = 0x08000000 | subprocess.CREATE_NEW_PROCESS_GROUP
@@ -520,9 +590,14 @@ class _Pipe:
         name = f"srable-sandbox-{os.getpid()}-{int(time.time()*1000)}"
         self.container = name
         env_args = []
+        docker_env_keys = {
+            "PYTHONHASHSEED",
+            "TZ",
+            "SRABLE_SANDBOX_TEST_UNGUARDED",
+            *_SANDBOX_THREAD_ENV_DEFAULTS,
+        }
         for key, value in _scrubbed_env().items():
-            if key in ("PYTHONHASHSEED", "OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS",
-                       "MKL_NUM_THREADS", "NUMEXPR_NUM_THREADS", "TZ", "SRABLE_SANDBOX_TEST_UNGUARDED"):
+            if key in docker_env_keys:
                 env_args += ["-e", f"{key}={value}"]
         command = [
             "docker", "run", "--rm", "-i", "--name", name,

@@ -38,8 +38,9 @@ COPY docker-entrypoint.sh /app/docker-entrypoint.sh
 RUN sed -i 's/\r$//' /app/docker-entrypoint.sh && \
     chmod +x /app/docker-entrypoint.sh && \
     useradd -m -u 1000 user && \
-    mkdir -p /app/runtime/artifacts /app/runtime/cache/backtests && \
-    chown -R user:user /app/runtime
+    mkdir -p /app/runtime/artifacts /app/runtime/cache/backtests \
+             /app/seed_runtime/artifacts /app/seed_runtime/cache/backtests && \
+    chown -R user:user /app/runtime /app/seed_runtime
 
 ENV APP_ENV=production \
     HOST=0.0.0.0 \
@@ -49,12 +50,29 @@ ENV APP_ENV=production \
     MODEL_ARTIFACTS_DIR=/app/runtime/artifacts \
     BACKTEST_CACHE_DIR=/app/runtime/cache/backtests \
     SANDBOX_BACKEND=process \
+    BACKTEST_EXECUTION_MODE=thread \
+    OPENBLAS_NUM_THREADS=1 \
+    OMP_NUM_THREADS=1 \
+    MKL_NUM_THREADS=1 \
+    NUMEXPR_NUM_THREADS=1 \
+    VECLIB_MAXIMUM_THREADS=1 \
+    ARROW_IO_THREADS=1 \
+    MALLOC_CONF=background_thread:false \
     PYTHONUNBUFFERED=1 \
     PYTHONDONTWRITEBYTECODE=1 \
     PYTHONPATH=/app/backend
 
 USER user
 WORKDIR /app/backend
+
+# Pre-seed SQLite DB, trained regime models, and demo backtest cache at build time
+# so container startup binds $PORT in <2s, and verify Linux sandbox execution cleanly.
+RUN DATABASE_URL=sqlite:////app/seed_runtime/srable.db \
+    MODEL_ARTIFACTS_DIR=/app/seed_runtime/artifacts \
+    BACKTEST_CACHE_DIR=/app/seed_runtime/cache/backtests \
+    SANDBOX_BACKEND=process \
+    python -c "from app.db import engine, init_db; from scripts.seed_demo import seed_demo; init_db(); seed_demo(); conn = engine.raw_connection(); conn.execute('PRAGMA wal_checkpoint(TRUNCATE)'); conn.close(); engine.dispose()" && \
+    rm -f /app/seed_runtime/srable.db-wal /app/seed_runtime/srable.db-shm
 
 EXPOSE 7860
 
