@@ -120,3 +120,33 @@ def test_loader_forwards_exact_timestamp_boundaries(tmp_path):
     assert captured["end_timestamp"] == end
     assert result.metadata["requested_start_timestamp"] == start.isoformat()
     assert result.metadata["requested_end_timestamp"] == end.isoformat()
+
+
+def test_loader_checks_data_version_before_listing_rows(tmp_path):
+    loader = MarketDatasetLoader.__new__(MarketDatasetLoader)
+    loader.cache = MarketDatasetCache(tmp_path)
+    instrument_id = uuid4()
+    instrument = SimpleNamespace(id=instrument_id, symbol="RELIANCE")
+    calls = {"list": 0, "version": "parquet:RELIANCE:1:2"}
+
+    def list_market_data(**kwargs):
+        calls["list"] += 1
+        return make_records()
+
+    loader.market_data_service = SimpleNamespace(
+        validate_instrument=lambda **kwargs: instrument,
+        get_data_version=lambda **kwargs: calls["version"],
+        list_market_data=list_market_data,
+    )
+
+    first = load_dataset(loader, instrument_id)
+    second = load_dataset(loader, instrument_id)
+
+    assert first.metadata["cache_hit"] is False
+    assert second.metadata["cache_hit"] is True
+    assert calls["list"] == 1
+
+    calls["version"] = "parquet:RELIANCE:2:2"
+    third = load_dataset(loader, instrument_id)
+    assert third.metadata["cache_hit"] is False
+    assert calls["list"] == 2

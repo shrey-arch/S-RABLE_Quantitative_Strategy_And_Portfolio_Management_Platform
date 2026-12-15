@@ -18,6 +18,21 @@ class MarketDataRepository:
         instrument = self.db.get(Instrument, instrument_id)
         return instrument.symbol if instrument is not None else None
 
+    def data_version(
+        self,
+        *,
+        instrument_id: UUID,
+        symbol: str | None = None,
+    ) -> str | None:
+        """O(1) version token for Parquet-backed market data, or None if not in Parquet."""
+        sym = symbol if symbol is not None else self._symbol_for(instrument_id)
+        if sym is None:
+            return None
+        ver = self.store.file_version(sym)
+        if ver == "missing":
+            return None
+        return f"parquet:{sym}:{ver}"
+
     def create(
         self,
         *,

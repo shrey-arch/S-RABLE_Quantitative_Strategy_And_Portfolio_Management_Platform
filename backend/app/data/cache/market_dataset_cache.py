@@ -10,6 +10,7 @@ from pathlib import Path
 from typing import Any
 from uuid import UUID
 
+import numpy as np
 import pandas as pd
 
 from app.config import settings
@@ -124,7 +125,7 @@ class MarketDatasetCache:
             )
 
         numeric = data[REQUIRED_COLUMNS].apply(pd.to_numeric, errors="coerce")
-        if not numeric.map(lambda value: pd.notna(value) and abs(value) != float("inf")).all().all():
+        if not np.isfinite(numeric.to_numpy(dtype="float64")).all():
             raise DatasetValidationError(
                 "OHLCV values must be finite numeric values."
             )

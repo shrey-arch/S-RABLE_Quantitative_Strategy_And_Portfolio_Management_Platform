@@ -198,6 +198,9 @@ def create_session(
     )
     db.commit()
     db.refresh(s)
+    from app.services.live.worker import wake_runner
+
+    wake_runner()
     return s
 
 
@@ -277,6 +280,9 @@ def resume(db: Session, user: User, session_id: UUID, now: datetime | None = Non
     event(db, s, "STATUS", message, clock_for(s, now).market_time(), status="RUNNING")
     db.commit()
     db.refresh(s)
+    from app.services.live.worker import wake_runner
+
+    wake_runner()
     return s
 
 

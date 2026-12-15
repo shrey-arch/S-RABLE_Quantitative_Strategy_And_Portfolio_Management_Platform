@@ -17,6 +17,7 @@ import pandas as pd
 from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 
+from app.config import settings
 from app.core.dependencies import get_current_user
 from app.data.loaders import MarketDatasetLoader
 from app.enums import StrategyType, Timeframe
@@ -147,7 +148,7 @@ def sandbox_reference(current_user: User = Depends(get_current_user)):
             "The code runs in an isolated sandbox, one call per bar, under the limits below.",
         ],
         example=EXAMPLE,
-        sandbox=choose_backend("auto"),
+        sandbox=choose_backend(settings.sandbox_backend),
         docker_available=docker_available(),
         max_code_chars=guard.MAX_CODE_CHARS,
     )
@@ -199,6 +200,7 @@ def test_run(
             code,
             params=dict(request.parameters or {}),
             limits=TEST_RUN_LIMITS,
+            backend=settings.sandbox_backend,
             collect_logs=True,
         )
     except StrategyCodeError as exc:
@@ -260,7 +262,7 @@ def test_run(
         signals=signals,
         logs=[line["text"] for line in sandbox.logs],
         error=error,
-        sandbox=(sandbox.info.backend if sandbox.info else choose_backend("auto")),
+        sandbox=(sandbox.info.backend if sandbox.info else choose_backend(settings.sandbox_backend)),
         limits=TEST_RUN_LIMITS.described(),
         simulation_only=True,
     )

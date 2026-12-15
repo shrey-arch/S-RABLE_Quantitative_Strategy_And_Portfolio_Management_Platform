@@ -418,17 +418,19 @@ class LiveRunner:
         db = self.session_factory()
         processed = 0
         try:
-            try:
-                self.poll(db, now)
-            except Exception:
-                db.rollback()
-                logger.exception("Live feed poll failed.")
             ids = db.scalars(
                 select(LiveSession.id).where(
                     (LiveSession.status.in_(OPEN_STATUSES))
                     | ((LiveSession.status == "STOPPED") & (LiveSession.position_qty != 0))
                 )
             ).all()
+            if not ids:
+                return 0
+            try:
+                self.poll(db, now)
+            except Exception:
+                db.rollback()
+                logger.exception("Live feed poll failed.")
             for session_id in ids:
                 try:
                     s = db.scalar(select(LiveSession).where(LiveSession.id == session_id).with_for_update())

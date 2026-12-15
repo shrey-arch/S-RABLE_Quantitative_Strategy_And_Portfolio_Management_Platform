@@ -1,7 +1,8 @@
-import { render, screen, within } from '@testing-library/react';
-import { MemoryRouter } from 'react-router';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { AuthContext, type AuthContextValue } from '@/features/auth/auth-context';
+import { DEMO_ACCOUNT } from '@/features/auth/demo';
 import LandingPage from './LandingPage';
 
 function renderLanding(auth: Partial<AuthContextValue> = {}) {
@@ -16,11 +17,15 @@ function renderLanding(auth: Partial<AuthContextValue> = {}) {
   };
   render(
     <AuthContext.Provider value={value}>
-      <MemoryRouter>
-        <LandingPage />
+      <MemoryRouter initialEntries={['/']}>
+        <Routes>
+          <Route path="/" element={<LandingPage />} />
+          <Route path="/app/dashboard" element={<h1>Dashboard</h1>} />
+        </Routes>
       </MemoryRouter>
     </AuthContext.Provider>,
   );
+  return value;
 }
 
 describe('LandingPage', () => {
@@ -67,5 +72,15 @@ describe('LandingPage', () => {
       'href',
       '/app/dashboard',
     );
+  });
+
+  it('logs in with the demo account on Try Demo Account click', async () => {
+    const login = vi.fn().mockResolvedValue({});
+    renderLanding({ login });
+    fireEvent.click(screen.getByRole('button', { name: /Try Demo Account/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument(),
+    );
+    expect(login).toHaveBeenCalledWith(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password);
   });
 });

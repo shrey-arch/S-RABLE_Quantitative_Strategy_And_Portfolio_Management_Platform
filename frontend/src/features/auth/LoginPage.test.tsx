@@ -3,6 +3,7 @@ import { MemoryRouter, Route, Routes } from 'react-router';
 import { describe, expect, it, vi } from 'vitest';
 import { ApiError } from '@/api/errors';
 import { AuthContext, type AuthContextValue } from './auth-context';
+import { DEMO_ACCOUNT } from './demo';
 import LoginPage from './LoginPage';
 import { safeReturnTo } from './return-to';
 
@@ -96,6 +97,16 @@ describe('LoginPage', () => {
     await waitFor(() =>
       expect(screen.getByRole('heading', { name: 'Dashboard' })).toBeInTheDocument(),
     );
+  });
+
+  it('logs in with the demo account on Try Demo Account click', async () => {
+    const login = vi.fn().mockResolvedValue({});
+    renderLogin({ login }, { from: '/app/strategies' });
+    fireEvent.click(screen.getByRole('button', { name: /Try Demo Account/ }));
+    await waitFor(() =>
+      expect(screen.getByRole('heading', { name: 'Strategies' })).toBeInTheDocument(),
+    );
+    expect(login).toHaveBeenCalledWith(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password);
   });
 });
 

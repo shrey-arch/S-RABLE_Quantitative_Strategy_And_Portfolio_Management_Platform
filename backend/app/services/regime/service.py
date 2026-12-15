@@ -39,7 +39,8 @@ from app.ml.supervised_persistence import (
     save_supervised_model,
     xgboost_version,
 )
-from app.models import RegimeModelRecord
+from app.models import MarketData, RegimeModelRecord
+from app.repositories.market_data import MarketDataRepository
 
 logger = logging.getLogger(__name__)
 
@@ -84,6 +85,8 @@ LOST_MESSAGE = "The server restarted while this model was training."
 training_lock = threading.Lock()
 
 _cache: dict[UUID, object] = {}
+_classify_cache: dict[tuple, tuple[pd.DataFrame, pd.DataFrame]] = {}
+_CLASSIFY_CACHE_MAX = 16
 _cache_lock = threading.Lock()
 
 
@@ -399,22 +402,57 @@ def fitted_model(record: RegimeModelRecord):
     return model
 
 
+def _instrument_data_version(db: Session, instrument_id: UUID | None) -> str | None:
+    if instrument_id is None:
+        return None
+    repo = MarketDataRepository(db)
+    ver = repo.data_version(instrument_id=instrument_id)
+    if ver is not None:
+        return ver
+    row = db.execute(
+        select(
+            func.count(MarketData.id),
+            func.max(MarketData.timestamp),
+            func.sum(MarketData.close),
+        ).where(MarketData.instrument_id == instrument_id)
+    ).one()
+    return f"db:{row[0]}:{row[1]}:{row[2]}"
+
+
 def classify_stored(db: Session, record: RegimeModelRecord) -> tuple[pd.DataFrame, pd.DataFrame]:
     """The reference instrument's stored bars and the model's classification of them.
     ValueError says why it cannot be done (shown to the user)."""
     if record.instrument_id is None:
         raise ValueError("The model's reference instrument no longer exists.")
+    vix_needed = is_supervised(record) and bool(record.settings.get("vix_instrument_id"))
+    if vix_needed and record.vix_instrument_id is None:
+        raise ValueError("The model's India VIX instrument no longer exists.")
+
+    ref_ver = _instrument_data_version(db, record.instrument_id)
+    vix_ver = _instrument_data_version(db, record.vix_instrument_id) if vix_needed else None
+    cache_key = (record.id, record.model_version, ref_ver, vix_ver)
+
+    with _cache_lock:
+        cached = _classify_cache.get(cache_key)
+    if cached is not None:
+        return cached[0].copy(), cached[1].copy()
+
     data = load_closes(db, record.instrument_id).ohlcv
     if data is None or data.empty:
         raise ValueError("The reference instrument has no stored daily bars.")
     vix = None
-    if is_supervised(record) and record.settings.get("vix_instrument_id"):
-        if record.vix_instrument_id is None:
-            raise ValueError("The model's India VIX instrument no longer exists.")
+    if vix_needed:
         vix = align_to(data.index, load_closes(db, record.vix_instrument_id).ohlcv)
         if vix is None:
             raise ValueError("The India VIX instrument has no stored daily bars.")
-    return data, classify(record, data, vix)
+    classified = classify(record, data, vix)
+
+    with _cache_lock:
+        if len(_classify_cache) >= _CLASSIFY_CACHE_MAX and cache_key not in _classify_cache:
+            _classify_cache.pop(next(iter(_classify_cache)))
+        _classify_cache[cache_key] = (data, classified)
+
+    return data.copy(), classified.copy()
 
 
 def classify(record: RegimeModelRecord, data: pd.DataFrame, vix: pd.Series | None = None) -> pd.DataFrame:

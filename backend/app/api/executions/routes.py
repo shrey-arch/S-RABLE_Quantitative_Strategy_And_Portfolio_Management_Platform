@@ -46,7 +46,30 @@ def _error(execution) -> ExecutionErrorInfo | None:
     )
 
 
-def _to_response(execution) -> ExecutionResponse:
+_HEAVY_EXECUTION_METRICS_KEYS = frozenset({
+    "canonical_result",
+    "validation",
+    "portfolio_backtest",
+    "data_provenance",
+    "equity_curve",
+    "trades",
+    "orders",
+    "records",
+})
+
+
+def _trim_metrics(metrics) -> dict | None:
+    if not isinstance(metrics, dict):
+        return None
+    trimmed = {
+        key: value
+        for key, value in metrics.items()
+        if key not in _HEAVY_EXECUTION_METRICS_KEYS
+    }
+    return trimmed or None
+
+
+def _to_response(execution, *, include_metrics: bool = True) -> ExecutionResponse:
     run_settings = getattr(execution, "run_settings", None)
     return ExecutionResponse(
         id=execution.id,
@@ -58,7 +81,11 @@ def _to_response(execution) -> ExecutionResponse:
         timeframe=execution.timeframe,
         initial_capital=execution.initial_capital,
         execution_config=execution.execution_config,
-        execution_metrics=execution.execution_metrics,
+        execution_metrics=(
+            execution.execution_metrics
+            if include_metrics
+            else _trim_metrics(execution.execution_metrics)
+        ),
         run_settings=run_settings if isinstance(run_settings, dict) else None,
         error_message=execution.error_message,
         error=_error(execution),
@@ -102,7 +129,7 @@ def list_executions(
         created_to=created_to,
         limit=limit,
     )
-    return [_to_response(execution) for execution in executions]
+    return [_to_response(execution, include_metrics=False) for execution in executions]
 
 
 @router.get(

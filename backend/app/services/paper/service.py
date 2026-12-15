@@ -400,6 +400,9 @@ def place_order(db: Session, user: User, instrument_id: UUID, order: OrderInput)
         row.placed_quote_time = quote.time if quote is not None else None
     db.commit()
     db.refresh(row)
+    from app.services.paper.matcher import wake_matcher
+
+    wake_matcher()
     return row
 
 
@@ -442,6 +445,9 @@ def modify_order(db: Session, user: User, order_id: UUID, *, quantity=None, pric
     row.reserved_amount = reserve
     db.commit()
     db.refresh(row)
+    from app.services.paper.matcher import wake_matcher
+
+    wake_matcher()
     return row
 
 
@@ -455,6 +461,9 @@ def cancel_order(db: Session, user: User, order_id: UUID) -> PaperOrder:
     row.status_message = "Cancelled by you."
     db.commit()
     db.refresh(row)
+    from app.services.paper.matcher import wake_matcher
+
+    wake_matcher()
     return row
 
 

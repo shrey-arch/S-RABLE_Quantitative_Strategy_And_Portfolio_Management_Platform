@@ -21,6 +21,17 @@ class MarketDataService:
             instrument_id=instrument_id,
         )
 
+    def get_data_version(
+        self,
+        *,
+        instrument_id: UUID,
+        symbol: str | None = None,
+    ) -> str | None:
+        return self.repository.data_version(
+            instrument_id=instrument_id,
+            symbol=symbol,
+        )
+
     def create_market_data(
         self,
         *,

@@ -1,10 +1,13 @@
-import { ArrowRight, FlaskConical, Layers, PieChart, Workflow } from 'lucide-react';
-import type { ReactNode } from 'react';
-import { Link } from 'react-router';
+import { AlertCircle, ArrowRight, FlaskConical, Layers, PieChart, Sparkles, Workflow } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
+import { Link, useNavigate } from 'react-router';
 import { ThemeToggle } from '@/components/layout/ThemeToggle';
 import { AvailabilityTag, type Availability } from '@/components/ui/availability-tag';
 import { Button } from '@/components/ui/button';
+import { Spinner } from '@/components/ui/spinner';
 import { useAuth } from '@/features/auth/auth-context';
+import { DEMO_ACCOUNT } from '@/features/auth/demo';
+import { loginErrorMessage } from '@/features/auth/messages';
 import { cn } from '@/lib/utils';
 
 /**
@@ -38,8 +41,24 @@ function Pillar(props: { icon: ReactNode; title: string; children: ReactNode }) 
 }
 
 export default function LandingPage() {
-  const { state } = useAuth();
+  const { state, login } = useAuth();
+  const navigate = useNavigate();
   const loggedIn = state.status === 'authenticated';
+  const [demoLoading, setDemoLoading] = useState(false);
+  const [demoError, setDemoError] = useState<string | null>(null);
+
+  const handleDemoLogin = async () => {
+    setDemoError(null);
+    setDemoLoading(true);
+    try {
+      await login(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password);
+      navigate('/app/dashboard', { replace: true });
+    } catch (error) {
+      setDemoError(loginErrorMessage(error));
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   return (
     <div className="flex min-h-dvh flex-col bg-background text-foreground">
@@ -90,17 +109,30 @@ export default function LandingPage() {
               </Button>
             ) : (
               <>
-                <Button asChild size="lg">
+                <Button type="button" size="lg" onClick={handleDemoLogin} disabled={demoLoading}>
+                  {demoLoading ? <Spinner /> : <Sparkles aria-hidden />}
+                  {demoLoading ? 'Opening demo...' : 'Try Demo Account'}
+                </Button>
+                <Button asChild size="lg" variant="outline">
                   <Link to="/register">
                     Get started <ArrowRight aria-hidden />
                   </Link>
                 </Button>
-                <Button asChild size="lg" variant="outline">
+                <Button asChild size="lg" variant="ghost">
                   <Link to="/login">Log in</Link>
                 </Button>
               </>
             )}
           </div>
+          {demoError && (
+            <div
+              role="alert"
+              className="mt-4 flex max-w-md gap-2 rounded-md border border-destructive/30 bg-destructive/10 p-3 text-sm text-destructive"
+            >
+              <AlertCircle aria-hidden className="mt-0.5 size-4 shrink-0" />
+              <span>{demoError}</span>
+            </div>
+          )}
         </section>
 
         <div className="mx-auto grid max-w-6xl gap-4 px-4 pb-20 md:grid-cols-3">

@@ -125,6 +125,7 @@ def run_validation_job(
             model_regimes=model_regimes,
             simulations=int(monte_carlo.get("simulations", 1000)),
             seed=int(monte_carlo.get("seed", 42)),
+            sandbox_backend=settings.sandbox_backend,
         )
 
         metadata = dataset.metadata if isinstance(dataset.metadata, dict) else {}

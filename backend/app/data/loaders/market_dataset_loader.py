@@ -77,14 +77,25 @@ class MarketDatasetLoader:
             tzinfo=timezone.utc,
         )
 
-        rows = self.market_data_service.list_market_data(
-            instrument_id=instrument_id,
-            start_timestamp=query_start,
-            end_timestamp=query_end,
-            timeframe=frequency,
+        # Check O(1) local dataset version (e.g. Parquet mtime+size) before reading rows.
+        version_fn = getattr(self.market_data_service, "get_data_version", None)
+        symbol = getattr(instrument, "symbol", None)
+        data_version = (
+            version_fn(instrument_id=instrument_id, symbol=symbol)
+            if callable(version_fn)
+            else None
         )
 
-        data_version = fingerprint_market_records(rows)
+        rows = None
+        if data_version is None:
+            rows = self.market_data_service.list_market_data(
+                instrument_id=instrument_id,
+                start_timestamp=query_start,
+                end_timestamp=query_end,
+                timeframe=frequency,
+            )
+            data_version = fingerprint_market_records(rows)
+
         provider = settings.market_data_provider
 
         key = self.cache.build_key(
@@ -106,6 +117,13 @@ class MarketDatasetLoader:
             fingerprint = cached["fingerprint"]
             acquired_at = cached["acquired_at"]
         else:
+            if rows is None:
+                rows = self.market_data_service.list_market_data(
+                    instrument_id=instrument_id,
+                    start_timestamp=query_start,
+                    end_timestamp=query_end,
+                    timeframe=frequency,
+                )
             data = pd.DataFrame(
                 [
                     {

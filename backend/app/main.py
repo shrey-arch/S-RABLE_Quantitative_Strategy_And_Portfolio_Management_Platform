@@ -1,8 +1,13 @@
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
 
 from app.api.auth.routes import router as auth_router
+from app.api.health.routes import router as health_router
 from app.api.users.routes import router as users_router
 from app.api.brokers.routes import router as brokers_router
 from app.api.strategies.routes import router as strategies_router
@@ -27,6 +32,7 @@ from app.api.paper.routes import router as paper_router
 from app.api.live.routes import router as live_router
 from app.api.portfolio_backtest.routes import router as portfolio_backtest_router
 from app.config import settings
+from app.config.settings import BASE_DIR
 
 
 @asynccontextmanager
@@ -70,7 +76,17 @@ app = FastAPI(
     lifespan=lifespan,
 )
 
+# Allow direct *.hf.space, HF iframe parent, and local Vite origins while keeping
+# Bearer-token auth (no cookies, no X-Frame-Options restriction).
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=False,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
 
+app.include_router(health_router)
 app.include_router(auth_router)
 app.include_router(users_router)
 app.include_router(brokers_router)
@@ -96,9 +112,27 @@ app.include_router(live_router)
 app.include_router(notifications_router)
 app.include_router(paper_router)
 
+FRONTEND_DIST_DIR = (BASE_DIR / "frontend" / "dist").resolve()
+FRONTEND_INDEX = FRONTEND_DIST_DIR / "index.html"
 
-@app.get("/")
-def home():
-    return {
-        "message": f"Welcome to {settings.app_name}!"
-    }
+if FRONTEND_INDEX.is_file():
+    assets_dir = FRONTEND_DIST_DIR / "assets"
+    if assets_dir.is_dir():
+        app.mount("/assets", StaticFiles(directory=assets_dir), name="frontend-assets")
+
+    @app.get("/", include_in_schema=False)
+    def spa_root():
+        return FileResponse(FRONTEND_INDEX)
+
+    @app.get("/{full_path:path}", include_in_schema=False)
+    def spa_fallback(full_path: str):
+        candidate = (FRONTEND_DIST_DIR / full_path).resolve()
+        if full_path and candidate.is_relative_to(FRONTEND_DIST_DIR) and candidate.is_file():
+            return FileResponse(candidate)
+        return FileResponse(FRONTEND_INDEX)
+else:
+    @app.get("/")
+    def home():
+        return {
+            "message": f"Welcome to {settings.app_name}!"
+        }

@@ -20,6 +20,7 @@ from datetime import datetime
 
 import pandas as pd
 
+from app.config import settings
 from app.sandbox import guard, indicators
 from app.sandbox.limits import DEFAULT_LIMITS, SandboxLimits
 from app.sandbox import runner as runner_module
@@ -76,13 +77,13 @@ class SandboxStrategy(Strategy):
         *,
         params: dict | None = None,
         limits: SandboxLimits = DEFAULT_LIMITS,
-        backend: str = "auto",
+        backend: str | None = None,
         collect_logs: bool = False,
     ):
         self.code = code
         self.params = params or {}
         self.limits = limits
-        self._backend_choice = backend
+        self._backend_choice = backend or getattr(settings, "sandbox_backend", "auto")
         self.collect_logs = collect_logs
         self.logs: list[dict] = []
         self.info: SandboxInfo | None = None

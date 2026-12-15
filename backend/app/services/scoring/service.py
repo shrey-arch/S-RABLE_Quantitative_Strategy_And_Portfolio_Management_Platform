@@ -11,13 +11,14 @@ changes a score. Nothing here is stored.
 from __future__ import annotations
 
 from collections.abc import Mapping
+from datetime import timedelta
 from uuid import UUID
 
 import pandas as pd
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.enums import ExecutionStatus, ExecutionType
+from app.enums import ExecutionStatus, ExecutionType, Timeframe
 from app.ml.factor_definitions import FACTORS, regime_compatibility
 from app.ml.factors import calculate_strategy_factors
 from app.ml.result_factors import result_score
@@ -29,6 +30,7 @@ from app.ml.scoring import (
     validate_strategy_weights,
 )
 from app.models import Execution, Instrument, Strategy
+from app.repositories.market_data import MarketDataRepository
 from app.services.backtesting.backtest_service import BacktestService
 from app.services.regime import service as regime_service
 from app.services.validation.eligibility import validation_statuses
@@ -115,17 +117,40 @@ def latest_backtests(db: Session, strategy_ids: list[UUID]) -> dict[UUID, Execut
     return latest
 
 
+# Multi-factor heuristics use at most 40 bars (volatility_arbitrage: 2 * 20).
+# Bound scoring queries to a trailing window so dashboard loads never process full history.
+TRAILING_CALENDAR_DAYS = 365
+TRAILING_BARS = 60
+
+
 class _Data:
-    """Stored daily bars, loaded once per instrument per request."""
+    """Stored trailing daily bars, loaded once per instrument per request."""
 
     def __init__(self, db: Session):
         self.db = db
-        self.datasets: dict[UUID, object] = {}
+        self.datasets: dict[tuple[UUID, bool], object] = {}
+        self.repo = MarketDataRepository(db)
 
-    def dataset(self, instrument_id: UUID):
-        if instrument_id not in self.datasets:
-            self.datasets[instrument_id] = regime_service.load_closes(self.db, instrument_id)
-        return self.datasets[instrument_id]
+    def dataset(self, instrument_id: UUID, *, full: bool = False):
+        key = (instrument_id, full)
+        if key not in self.datasets:
+            if not full:
+                latest = self.repo.latest_bar(
+                    instrument_id=instrument_id,
+                    timeframe=Timeframe.ONE_DAY,
+                )
+                if latest is not None:
+                    ts = pd.Timestamp(latest.timestamp)
+                    if ts.tzinfo is None:
+                        ts = ts.tz_localize("UTC")
+                    end_day = ts.tz_convert(regime_service.IST).date()
+                    start_day = end_day - timedelta(days=TRAILING_CALENDAR_DAYS)
+                    self.datasets[key] = regime_service.load_closes(
+                        self.db, instrument_id, start=start_day, end=end_day
+                    )
+                    return self.datasets[key]
+            self.datasets[key] = regime_service.load_closes(self.db, instrument_id)
+        return self.datasets[key]
 
     def frame(self, strategy_key: str, instrument_ids: list[UUID]) -> pd.DataFrame:
         if strategy_key == "statistical_arbitrage":
@@ -134,11 +159,15 @@ class _Data:
             frame, _ = BacktestService.combine_closes(
                 [self.dataset(i) for i in instrument_ids[:2]], "pair"
             )
-            return frame
+            if len(frame) < TRAILING_BARS:
+                frame, _ = BacktestService.combine_closes(
+                    [self.dataset(i, full=True) for i in instrument_ids[:2]], "pair"
+                )
+            return frame.tail(TRAILING_BARS)
         data = self.dataset(instrument_ids[0]).ohlcv
         if data is None or data.empty:
             raise ValueError("The instrument has no stored daily bars.")
-        return data
+        return data.tail(TRAILING_BARS)
 
 
 def _instruments(db: Session, ids: list[UUID]) -> list[dict]:

@@ -1,5 +1,5 @@
 import { zodResolver } from '@hookform/resolvers/zod';
-import { AlertCircle, Info } from 'lucide-react';
+import { AlertCircle, Info, Sparkles } from 'lucide-react';
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router';
@@ -10,6 +10,7 @@ import { PasswordInput } from '@/components/ui/password-input';
 import { Spinner } from '@/components/ui/spinner';
 import { useAuth, type SessionEndReason } from './auth-context';
 import { AuthLayout } from './AuthLayout';
+import { DEMO_ACCOUNT } from './demo';
 import { INACTIVE_ACCOUNT_MESSAGE, SESSION_EXPIRED_MESSAGE, loginErrorMessage } from './messages';
 import { safeReturnTo } from './return-to';
 import { loginSchema, type LoginValues } from './schemas';
@@ -34,6 +35,7 @@ export default function LoginPage() {
   const returnTo = safeReturnTo(navState.from);
 
   const [formError, setFormError] = useState<string | null>(null);
+  const [demoLoading, setDemoLoading] = useState(false);
   const {
     register,
     handleSubmit,
@@ -55,6 +57,19 @@ export default function LoginPage() {
       setFormError(loginErrorMessage(error));
     }
   });
+
+  const handleDemoLogin = async () => {
+    setFormError(null);
+    setDemoLoading(true);
+    try {
+      await login(DEMO_ACCOUNT.email, DEMO_ACCOUNT.password);
+      navigate(returnTo, { replace: true });
+    } catch (error) {
+      setFormError(loginErrorMessage(error));
+    } finally {
+      setDemoLoading(false);
+    }
+  };
 
   const reason = navState.reason ?? endReason;
   const notice = navState.registeredEmail
@@ -96,9 +111,20 @@ export default function LoginPage() {
           </div>
         )}
 
-        <Button type="submit" className="w-full" disabled={isSubmitting}>
+        <Button type="submit" className="w-full" disabled={isSubmitting || demoLoading}>
           {isSubmitting && <Spinner />}
           {isSubmitting ? 'Logging in...' : 'Log in'}
+        </Button>
+
+        <Button
+          type="button"
+          variant="outline"
+          className="w-full"
+          disabled={isSubmitting || demoLoading}
+          onClick={handleDemoLogin}
+        >
+          {demoLoading ? <Spinner /> : <Sparkles aria-hidden />}
+          {demoLoading ? 'Opening demo...' : 'Try Demo Account'}
         </Button>
       </form>
 

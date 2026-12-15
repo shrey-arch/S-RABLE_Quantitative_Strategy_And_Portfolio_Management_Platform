@@ -26,4 +26,5 @@ export const API_PREFIXES = [
   '/paper',
   '/live',
   '/sandbox',
+  '/health',
 ];
